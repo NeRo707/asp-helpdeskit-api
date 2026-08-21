@@ -1,0 +1,39 @@
+# .NET build outputs
+bin/
+obj/
+[Bb]in/
+[Oo]bj/
+
+# User-specific IDE files
+.idea/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Visual Studio cache / logs
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.psess
+*.vsp
+*.vspx
+*.sap
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+project.lock.json
+*.nuget.props
+*.nuget.targets
+
+# Test / coverage output
+TestResults/
+coverage/
+
+# OS files
+.DS_Store
+Thumbs.db
