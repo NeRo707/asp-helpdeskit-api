@@ -1,0 +1,92 @@
+using HelpdeskIT.Api.Data;
+using HelpdeskIT.Api.Interfaces;
+using HelpdeskIT.Api.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpdeskIT.Api.Services;
+
+public class TicketService : ITicketService {
+  private readonly AppDbContext _context;
+
+  public TicketService(AppDbContext context) {
+    _context = context;
+  }
+
+  public async Task<IEnumerable<Ticket>> GetTicketsAsync() {
+    return await _context.Tickets
+        .Include(t => t.ReportedBy)
+        .Include(t => t.AssignedTo)
+        .Include(t => t.Computer)
+        .OrderByDescending(t => t.CreatedAt)
+        .ToListAsync();
+  }
+
+  public async Task<Ticket?> GetTicketByIdAsync(string id) {
+    return await _context.Tickets
+        .Include(t => t.ReportedBy)
+        .Include(t => t.AssignedTo)
+        .Include(t => t.Computer)
+        .Include(t => t.Comments)
+            .ThenInclude(c => c.Author)
+        .FirstOrDefaultAsync(t => t.Id == id);
+  }
+
+  public async Task<Ticket> CreateTicketAsync(string reporterId, CreateTicketDto dto) {
+    var ticket = new Ticket {
+      Title = dto.Title,
+      Description = dto.Description,
+      Priority = dto.Priority,
+      ReportedById = reporterId,
+      ComputerId = dto.ComputerId,
+      Status = TicketStatus.OPEN
+    };
+
+    _context.Tickets.Add(ticket);
+    await _context.SaveChangesAsync();
+    return ticket;
+  }
+
+  public async Task<Ticket?> UpdateTicketAsync(string id, UpdateTicketDto dto) {
+    var ticket = await _context.Tickets.FindAsync(id);
+    if (ticket == null)
+      return null;
+
+    if (dto.Title != null)
+      ticket.Title = dto.Title;
+    if (dto.Description != null)
+      ticket.Description = dto.Description;
+    if (dto.Status.HasValue) {
+      ticket.Status = dto.Status.Value;
+      if (dto.Status.Value == TicketStatus.RESOLVED || dto.Status.Value == TicketStatus.CLOSED) {
+        ticket.ResolvedAt = DateTime.UtcNow;
+      }
+    }
+    if (dto.Priority.HasValue)
+      ticket.Priority = dto.Priority.Value;
+    if (dto.AssignedToId != null)
+      ticket.AssignedToId = dto.AssignedToId;
+    if (dto.ComputerId != null)
+      ticket.ComputerId = dto.ComputerId;
+
+    ticket.UpdatedAt = DateTime.UtcNow;
+
+    await _context.SaveChangesAsync();
+    return ticket;
+  }
+
+  public async Task<TicketComment?> AddCommentAsync(string ticketId, string authorId, CreateTicketCommentDto dto) {
+    var ticket = await _context.Tickets.FindAsync(ticketId);
+    if (ticket == null)
+      return null;
+
+    var comment = new TicketComment {
+      TicketId = ticketId,
+      AuthorId = authorId,
+      Body = dto.Body
+    };
+
+    _context.TicketComments.Add(comment);
+    await _context.SaveChangesAsync();
+    return comment;
+  }
+}
