@@ -22,6 +22,19 @@ public class TicketsController : ControllerBase {
     return Ok(tickets);
   }
 
+  //TODO: Implement filtering by user ID for non-admin users
+  [HttpGet("my")]
+  public async Task<IActionResult> GetMyTickets() {
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                        ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    if (string.IsNullOrEmpty(currentUserId))
+      return Unauthorized();
+
+    // var tickets = await _ticketService.GetTicketsByUserIdAsync(currentUserId);
+    // return Ok(tickets);
+    return Ok(new { message = "This endpoint is not yet implemented." });
+  }
+
   [HttpGet("{id}")]
   public async Task<IActionResult> GetTicket(string id) {
     var ticket = await _ticketService.GetTicketByIdAsync(id);
