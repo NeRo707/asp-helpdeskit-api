@@ -1,0 +1,66 @@
+using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
+using HelpdeskIT.Api.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HelpdeskIT.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public class TicketsController : ControllerBase {
+  private readonly ITicketService _ticketService;
+
+  public TicketsController(ITicketService ticketService) {
+    _ticketService = ticketService;
+  }
+
+  [HttpGet]
+  public async Task<IActionResult> GetTickets() {
+    var tickets = await _ticketService.GetTicketsAsync();
+    return Ok(tickets);
+  }
+
+  [HttpGet("{id}")]
+  public async Task<IActionResult> GetTicket(string id) {
+    var ticket = await _ticketService.GetTicketByIdAsync(id);
+    if (ticket == null)
+      return NotFound();
+    return Ok(ticket);
+  }
+
+  [HttpPost]
+  public async Task<IActionResult> CreateTicket([FromBody] CreateTicketDto dto) {
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                        ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    if (string.IsNullOrEmpty(currentUserId))
+      return Unauthorized();
+
+    var ticket = await _ticketService.CreateTicketAsync(currentUserId, dto);
+    return CreatedAtAction(nameof(GetTicket), new { id = ticket.Id }, ticket);
+  }
+
+  [HttpPut("{id}")]
+  [Authorize(Roles = "ADMIN,TECHNICIAN")]
+  public async Task<IActionResult> UpdateTicket(string id, [FromBody] UpdateTicketDto dto) {
+    var ticket = await _ticketService.UpdateTicketAsync(id, dto);
+    if (ticket == null)
+      return NotFound();
+    return Ok(ticket);
+  }
+
+  [HttpPost("{id}/comments")]
+  public async Task<IActionResult> AddComment(string id, [FromBody] CreateTicketCommentDto dto) {
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                        ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    if (string.IsNullOrEmpty(currentUserId))
+      return Unauthorized();
+
+    var comment = await _ticketService.AddCommentAsync(id, currentUserId, dto);
+    if (comment == null)
+      return NotFound();
+
+    return Ok(comment);
+  }
+}
