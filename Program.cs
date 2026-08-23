@@ -20,7 +20,6 @@ builder.Services.AddControllers()
       new System.Text.Json.Serialization.JsonStringEnumConverter());
   });
 
-
 builder.Services.AddScoped<HelpdeskIT.Api.Services.AssetHistoryService>();
 builder.Services.AddScoped<HelpdeskIT.Api.Interfaces.IAuthService, HelpdeskIT.Api.Services.AuthService>();
 builder.Services.AddScoped<HelpdeskIT.Api.Interfaces.IUserService, HelpdeskIT.Api.Services.UserService>();
