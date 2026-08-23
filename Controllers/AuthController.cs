@@ -11,19 +11,19 @@ namespace HelpdeskIT.Api.Controllers;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase {
   private readonly IAuthService _authService;
+  private readonly IWebHostEnvironment _environment;
 
-  public AuthController(IAuthService authService) {
+  public AuthController(IAuthService authService, IWebHostEnvironment environment) {
     _authService = authService;
+    _environment = environment;
   }
 
   [HttpPost("login")]
   public async Task<IActionResult> Login([FromBody] LoginRequest request) {
     try {
       var result = await _authService.LoginAsync(request);
-      return Ok(new {
-        accessToken = result.Token,
-        user = result.User
-      });
+      SetAccessTokenCookie(result.Token);
+      return Ok(new { user = result.User });
     } catch (UnauthorizedAccessException ex) {
       return Unauthorized(new { message = ex.Message });
     }
@@ -33,10 +33,8 @@ public class AuthController : ControllerBase {
   public async Task<IActionResult> Register([FromBody] RegisterRequest request) {
     try {
       var result = await _authService.RegisterAsync(request);
-      return Ok(new {
-        accessToken = result.Token,
-        user = result.User
-      });
+      SetAccessTokenCookie(result.Token);
+      return Ok(new { user = result.User });
     } catch (InvalidOperationException ex) {
       return Conflict(new { message = ex.Message });
     }
@@ -45,6 +43,7 @@ public class AuthController : ControllerBase {
   [HttpPost("logout")]
   [Authorize]
   public IActionResult Logout() {
+    Response.Cookies.Delete("accessToken", CookieOptions());
     return Ok();
   }
 
@@ -62,5 +61,22 @@ public class AuthController : ControllerBase {
 
     return Ok(new { user.Id, user.Name, user.Email, user.Role, user.IsActive });
   }
+
+  private void SetAccessTokenCookie(string token) {
+    Response.Cookies.Append("accessToken", token, new CookieOptions {
+      HttpOnly = true,
+      Secure = !_environment.IsDevelopment(),
+      SameSite = SameSiteMode.Lax,
+      Path = "/",
+      Expires = DateTimeOffset.UtcNow.AddHours(2)
+    });
+  }
+
+  private CookieOptions CookieOptions() => new() {
+    HttpOnly = true,
+    Secure = !_environment.IsDevelopment(),
+    SameSite = SameSiteMode.Lax,
+    Path = "/"
+  };
 
 }
