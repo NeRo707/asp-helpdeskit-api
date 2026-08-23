@@ -8,4 +8,5 @@ public interface ITicketService {
   Task<Ticket> CreateTicketAsync(string reporterId, CreateTicketDto dto);
   Task<Ticket?> UpdateTicketAsync(string id, UpdateTicketDto dto);
   Task<TicketComment?> AddCommentAsync(string ticketId, string authorId, CreateTicketCommentDto dto);
+  Task<IEnumerable<Ticket>?> GetTicketsByUserIdAsync(string currentUserId);
 }

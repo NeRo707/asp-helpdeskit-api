@@ -89,4 +89,15 @@ public class TicketService : ITicketService {
     await _context.SaveChangesAsync();
     return comment;
   }
+
+  public Task<IEnumerable<Ticket>?> GetTicketsByUserIdAsync(string currentUserId) {
+    return _context.Tickets
+        .Where(t => t.ReportedById == currentUserId)
+        .Include(t => t.ReportedBy)
+        .Include(t => t.AssignedTo)
+        .Include(t => t.Computer)
+        .OrderByDescending(t => t.CreatedAt)
+        .ToListAsync()
+        .ContinueWith(task => (IEnumerable<Ticket>?)task.Result);
+  }
 }

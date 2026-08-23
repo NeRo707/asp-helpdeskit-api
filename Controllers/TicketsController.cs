@@ -30,9 +30,8 @@ public class TicketsController : ControllerBase {
     if (string.IsNullOrEmpty(currentUserId))
       return Unauthorized();
 
-    // var tickets = await _ticketService.GetTicketsByUserIdAsync(currentUserId);
-    // return Ok(tickets);
-    return Ok(new { message = "This endpoint is not yet implemented." });
+    var tickets = await _ticketService.GetTicketsByUserIdAsync(currentUserId);
+    return Ok(tickets);
   }
 
   [HttpGet("{id}")]
