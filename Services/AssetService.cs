@@ -25,6 +25,18 @@ public class AssetService : IAssetService {
         .FirstOrDefaultAsync(c => c.Id == id);
   }
 
+  public async Task<IEnumerable<AssetHistory>?> GetComputerHistoryByIdAsync(string id) {
+    var computerExists = await _context.Computers.AnyAsync(c => c.Id == id);
+    if (!computerExists)
+      return null;
+
+    return await _context.AssetHistories
+        .Where(h => h.EntityId == id && h.EntityType == EntityType.COMPUTER)
+        .Include(h => h.ChangedBy)
+        .OrderByDescending(h => h.ChangedAt)
+        .ToListAsync();
+  }
+
   public async Task<Computer> CreateComputerAsync(CreateComputerDto dto) {
     if (await _context.Computers.AnyAsync(c => c.Hostname == dto.Hostname)) {
       throw new ArgumentException("Hostname already exists");

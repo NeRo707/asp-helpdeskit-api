@@ -5,6 +5,7 @@ namespace HelpdeskIT.Api.Interfaces;
 public interface IAssetService {
   Task<IEnumerable<Computer>> GetComputersAsync();
   Task<Computer?> GetComputerByIdAsync(string id);
+  Task<IEnumerable<AssetHistory>?> GetComputerHistoryByIdAsync(string id);
   Task<Computer> CreateComputerAsync(CreateComputerDto dto);
   Task<Computer?> UpdateComputerAsync(string id, UpdateComputerDto dto);
   Task<bool> DeleteComputerAsync(string id);
