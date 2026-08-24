@@ -19,16 +19,6 @@ public class AppDbContext : DbContext {
   public DbSet<TicketComment> TicketComments { get; set; } = null!;
   public DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
 
-  protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) {
-    configurationBuilder.Properties<Role>().HaveConversion<string>();
-    configurationBuilder.Properties<AssetStatus>().HaveConversion<string>();
-    configurationBuilder.Properties<TicketStatus>().HaveConversion<string>();
-    configurationBuilder.Properties<TicketPriority>().HaveConversion<string>();
-    configurationBuilder.Properties<EntityType>().HaveConversion<string>();
-    configurationBuilder.Properties<PeripheralType>().HaveConversion<string>();
-    configurationBuilder.Properties<NetworkDeviceType>().HaveConversion<string>();
-  }
-
   protected override void OnModelCreating(ModelBuilder modelBuilder) {
     base.OnModelCreating(modelBuilder);
 

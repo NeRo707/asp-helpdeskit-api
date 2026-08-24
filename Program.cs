@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using System.Diagnostics;
 using HelpdeskIT.Api.Data;
+using HelpdeskIT.Api.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -37,11 +38,25 @@ if (string.IsNullOrWhiteSpace(connectionString)) {
 
 var translator = new Npgsql.NameTranslation.NpgsqlNullNameTranslator();
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
-dataSourceBuilder.EnableUnmappedTypes();
+dataSourceBuilder.MapEnum<Role>("Role", translator);
+dataSourceBuilder.MapEnum<AssetStatus>("AssetStatus", translator);
+dataSourceBuilder.MapEnum<TicketStatus>("TicketStatus", translator);
+dataSourceBuilder.MapEnum<TicketPriority>("TicketPriority", translator);
+dataSourceBuilder.MapEnum<EntityType>("EntityType", translator);
+dataSourceBuilder.MapEnum<PeripheralType>("PeripheralType", translator);
+dataSourceBuilder.MapEnum<NetworkDeviceType>("NetworkDeviceType", translator);
 var dataSource = dataSourceBuilder.Build();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-  options.UseNpgsql(dataSource));
+  options.UseNpgsql(dataSource, npgsqlOptions => {
+    npgsqlOptions.MapEnum<Role>("Role", null, translator);
+    npgsqlOptions.MapEnum<AssetStatus>("AssetStatus", null, translator);
+    npgsqlOptions.MapEnum<TicketStatus>("TicketStatus", null, translator);
+    npgsqlOptions.MapEnum<TicketPriority>("TicketPriority", null, translator);
+    npgsqlOptions.MapEnum<EntityType>("EntityType", null, translator);
+    npgsqlOptions.MapEnum<PeripheralType>("PeripheralType", null, translator);
+    npgsqlOptions.MapEnum<NetworkDeviceType>("NetworkDeviceType", null, translator);
+  }));
 
 // Configure JWT Authentication
 var jwtSecret = builder.Configuration["JwtSettings:Secret"];
