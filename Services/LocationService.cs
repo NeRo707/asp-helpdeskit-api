@@ -17,7 +17,10 @@ public class LocationService : ILocationService {
   }
 
   public async Task<Building?> GetBuildingByIdAsync(string id) {
-    return await _context.Buildings.Include(b => b.Rooms).FirstOrDefaultAsync(b => b.Id == id);
+    return await _context.Buildings
+      .Include(b => b.Rooms)
+      .ThenInclude(r => r.Computers)
+      .FirstOrDefaultAsync(b => b.Id == id);
   }
 
   public async Task<Building> CreateBuildingAsync(CreateBuildingDto dto) {
@@ -60,7 +63,14 @@ public class LocationService : ILocationService {
   }
 
   public async Task<Room?> GetRoomByIdAsync(string id) {
-    return await _context.Rooms.Include(r => r.Building).FirstOrDefaultAsync(r => r.Id == id);
+
+
+    return await _context.Rooms
+      .Include(r => r.Building)
+      .Include(r => r.Computers)
+      .ThenInclude(c => c.Peripherals)
+      .Include(r => r.NetworkDevices)
+      .FirstOrDefaultAsync(r => r.Id == id);
   }
 
   public async Task<Room> CreateRoomAsync(CreateRoomDto dto) {

@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace HelpdeskIT.Api.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/buildings/{buildingId}/[controller]")]
 [Authorize]
 public class RoomsController : ControllerBase {
   private readonly ILocationService _locationService;
