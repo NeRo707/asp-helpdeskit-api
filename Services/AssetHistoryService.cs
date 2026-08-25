@@ -1,6 +1,8 @@
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HelpdeskIT.Api.Data;
+using HelpdeskIT.Api.DTOs.Assets;
 using HelpdeskIT.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,11 +43,15 @@ public class AssetHistoryService {
     if (!await _context.Computers.AnyAsync(c => c.Id == computerId))
       return null;
 
+    var snapshot = JsonSerializer.SerializeToDocument(new { note = dto.Note });
+    var previousSnapshot = await GetPreviousSnapshotAsync(computerId, EntityType.COMPUTER);
+
     var history = new AssetHistory {
       EntityId = computerId,
       EntityType = EntityType.COMPUTER,
       Action = dto.Action,
-      Snapshot = JsonSerializer.SerializeToDocument(new { note = dto.Note }),
+      Snapshot = snapshot,
+      Diff = ComputeDiff(previousSnapshot, snapshot),
       ChangedById = changedById,
     };
 
@@ -89,18 +95,52 @@ public class AssetHistoryService {
     var idProperty = entity.GetType().GetProperty("Id");
     var entityId = idProperty?.GetValue(entity)?.ToString() ?? string.Empty;
 
+    var previousSnapshot = await GetPreviousSnapshotAsync(entityId, type);
+
     var history = new AssetHistory {
       EntityId = entityId,
       EntityType = type,
       Action = action,
       Snapshot = snapshotDoc,
-      Diff = null, // Calculating precise diffs requires more logic, omitted for brevity
+      Diff = ComputeDiff(previousSnapshot, snapshotDoc),
       ChangedById = changedById,
       ChangedAt = DateTime.UtcNow
     };
 
     _context.AssetHistories.Add(history);
     await _context.SaveChangesAsync();
+  }
+
+  private async Task<JsonDocument?> GetPreviousSnapshotAsync(string entityId, EntityType type) {
+    var previous = await _context.AssetHistories
+      .Where(h => h.EntityId == entityId && h.EntityType == type)
+      .OrderByDescending(h => h.ChangedAt)
+      .FirstOrDefaultAsync();
+    return previous?.Snapshot;
+  }
+
+  private static JsonDocument? ComputeDiff(JsonDocument? previous, JsonDocument current) {
+    if (previous == null ||
+        previous.RootElement.ValueKind != JsonValueKind.Object ||
+        current.RootElement.ValueKind != JsonValueKind.Object)
+      return null;
+
+    var previousProps = previous.RootElement.EnumerateObject()
+      .ToDictionary(p => p.Name, p => p.Value);
+
+    var changes = new Dictionary<string, object>();
+
+    foreach (var prop in current.RootElement.EnumerateObject()) {
+      var hasPrevious = previousProps.TryGetValue(prop.Name, out var previousValue);
+      if (!hasPrevious || previousValue.GetRawText() != prop.Value.GetRawText()) {
+        changes[prop.Name] = new {
+          old = hasPrevious ? (JsonElement?)previousValue : null,
+          @new = prop.Value,
+        };
+      }
+    }
+
+    return changes.Count == 0 ? null : JsonDocument.Parse(JsonSerializer.Serialize(changes));
   }
 
   private async Task<AssetHistoryDto> GetHistoryEntryAsync(string id) {
