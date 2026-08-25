@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using HelpdeskIT.Api.Data;
 using HelpdeskIT.Api.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace HelpdeskIT.Api.Services;
 
@@ -12,7 +13,70 @@ public class AssetHistoryService {
     _context = context;
   }
 
-  public async Task LogActionAsync<TEntity>(TEntity entity, EntityType type, string action, string changedById) where TEntity : class {
+  public async Task<IEnumerable<AssetHistoryDto>?> GetComputerHistoryAsync(string computerId) {
+    if (!await _context.Computers.AnyAsync(c => c.Id == computerId))
+      return null;
+
+    var peripheralIds = await _context.Peripherals
+      .Where(p => p.ComputerId == computerId)
+      .Select(p => p.Id)
+      .ToListAsync();
+
+    var history = await _context.AssetHistories
+      .Where(h =>
+        (h.EntityType == EntityType.COMPUTER && h.EntityId == computerId) ||
+        h.EntityType == EntityType.PERIPHERAL)
+      .Include(h => h.ChangedBy)
+      .OrderByDescending(h => h.ChangedAt)
+      .ToListAsync();
+
+    return history
+      .Where(h => HistoryBelongsToComputer(h, computerId, peripheralIds))
+      .Select(ToDto)
+      .ToList();
+  }
+
+  public async Task<AssetHistoryDto?> AddManualHistoryAsync(string computerId, CreateManualHistoryDto dto,
+    string changedById) {
+    if (!await _context.Computers.AnyAsync(c => c.Id == computerId))
+      return null;
+
+    var history = new AssetHistory {
+      EntityId = computerId,
+      EntityType = EntityType.COMPUTER,
+      Action = dto.Action,
+      Snapshot = JsonSerializer.SerializeToDocument(new { note = dto.Note }),
+      ChangedById = changedById,
+    };
+
+    _context.AssetHistories.Add(history);
+    await _context.SaveChangesAsync();
+
+    return await GetHistoryEntryAsync(history.Id);
+  }
+
+  public async Task<int?> DeleteHistoryEntriesAsync(string computerId, IEnumerable<string> ids) {
+    if (!await _context.Computers.AnyAsync(c => c.Id == computerId))
+      return null;
+
+    var peripheralIds = await _context.Peripherals
+      .Where(p => p.ComputerId == computerId)
+      .Select(p => p.Id)
+      .ToListAsync();
+
+    var entries = (await _context.AssetHistories
+        .Where(h => ids.Contains(h.Id))
+        .ToListAsync())
+      .Where(h => HistoryBelongsToComputer(h, computerId, peripheralIds))
+      .ToList();
+
+    _context.AssetHistories.RemoveRange(entries);
+    await _context.SaveChangesAsync();
+    return entries.Count;
+  }
+
+  public async Task LogActionAsync<TEntity>(TEntity entity, EntityType type, string action, string changedById)
+    where TEntity : class {
     var options = new JsonSerializerOptions {
       ReferenceHandler = ReferenceHandler.IgnoreCycles,
       WriteIndented = false
@@ -36,7 +100,57 @@ public class AssetHistoryService {
     };
 
     _context.AssetHistories.Add(history);
-    // Note: We don't call SaveChangesAsync here, assuming the caller will call it
-    // as part of the same transaction.
+    await _context.SaveChangesAsync();
+  }
+
+  private async Task<AssetHistoryDto> GetHistoryEntryAsync(string id) {
+    var entry = await _context.AssetHistories
+      .Include(h => h.ChangedBy)
+      .SingleAsync(h => h.Id == id);
+    return ToDto(entry);
+  }
+
+  private static AssetHistoryDto ToDto(AssetHistory h) {
+    return new AssetHistoryDto {
+      Id = h.Id,
+      EntityId = h.EntityId,
+      EntityType = h.EntityType,
+      Action = h.Action,
+      Snapshot = h.Snapshot,
+      Diff = h.Diff,
+      ChangedAt = h.ChangedAt,
+      ChangedBy = new AssetHistoryChangedByDto {
+        Id = h.ChangedBy!.Id,
+        Name = h.ChangedBy.Name,
+        Email = h.ChangedBy.Email,
+        Role = h.ChangedBy.Role,
+      },
+    };
+  }
+
+  private static bool HistoryBelongsToComputer(
+    AssetHistory history,
+    string computerId,
+    IReadOnlyCollection<string> peripheralIds) {
+    if (history.EntityType == EntityType.COMPUTER)
+      return history.EntityId == computerId;
+
+    if (history.EntityType != EntityType.PERIPHERAL)
+      return false;
+
+    if (peripheralIds.Contains(history.EntityId))
+      return true;
+
+    if (history.Snapshot.RootElement.ValueKind != JsonValueKind.Object)
+      return false;
+
+    foreach (var property in history.Snapshot.RootElement.EnumerateObject()) {
+      if (string.Equals(property.Name, "computerId", StringComparison.OrdinalIgnoreCase) &&
+          property.Value.ValueKind == JsonValueKind.String) {
+        return property.Value.GetString() == computerId;
+      }
+    }
+
+    return false;
   }
 }
