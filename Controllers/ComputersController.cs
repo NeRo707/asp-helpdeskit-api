@@ -110,14 +110,19 @@ public class ComputersController : ControllerBase {
     string computerId,
     string peripheralId,
     [FromBody] UpdatePeripheralDto dto) {
-    if (await FindComputerPeripheralAsync(computerId, peripheralId) == null)
+    var existingPeripheral = await FindComputerPeripheralAsync(computerId, peripheralId);
+    if (existingPeripheral == null)
       return NotFound();
+
+    // 1. Snapshot the exact state before we apply the update
+    var oldSnapshot = _assetHistoryService.CreateSnapshot(existingPeripheral);
 
     var peripheral = await _assetService.UpdatePeripheralAsync(peripheralId, dto);
     if (peripheral == null)
       return NotFound();
 
-    await LogAssetHistoryAsync(peripheral, EntityType.PERIPHERAL, "UPDATED");
+    // 2. Pass both the updated entity and its old snapshot for flawless diffing
+    await LogAssetHistoryAsync(peripheral, EntityType.PERIPHERAL, "UPDATED", oldSnapshot);
     return Ok(peripheral);
   }
 
@@ -148,9 +153,19 @@ public class ComputersController : ControllerBase {
   [Authorize(Roles = "ADMIN,TECHNICIAN")]
   public async Task<IActionResult> UpdateComputer(string id, [FromBody] UpdateComputerDto dto) {
     try {
+      var existingComputer = await _assetService.GetComputerByIdAsync(id);
+      if (existingComputer == null)
+        return NotFound();
+
+      // 1. Snapshot the exact state before we apply the update
+      var oldSnapshot = _assetHistoryService.CreateSnapshot(existingComputer);
+
       var computer = await _assetService.UpdateComputerAsync(id, dto);
       if (computer == null)
         return NotFound();
+      
+      // 2. Pass both the updated entity and its old snapshot for flawless diffing
+      await LogAssetHistoryAsync(computer, EntityType.COMPUTER, "UPDATED", oldSnapshot);
       return Ok(computer);
     } catch (ArgumentException ex) {
       return BadRequest(new { message = ex.Message });
@@ -175,12 +190,12 @@ public class ComputersController : ControllerBase {
       .FirstOrDefaultAsync(p => p.Id == peripheralId && p.ComputerId == computerId);
   }
 
-  private async Task LogAssetHistoryAsync<TEntity>(TEntity entity, EntityType entityType, string action)
+  private async Task LogAssetHistoryAsync<TEntity>(TEntity entity, EntityType entityType, string action, System.Text.Json.JsonDocument? oldSnapshot = null)
     where TEntity : class {
     var currentUserId = GetCurrentUserId();
     if (currentUserId == null)
       return;
 
-    await _assetHistoryService.LogActionAsync(entity, entityType, action, currentUserId);
+    await _assetHistoryService.LogActionAsync(entity, entityType, action, currentUserId, oldSnapshot);
   }
 }

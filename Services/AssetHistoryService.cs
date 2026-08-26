@@ -1,8 +1,6 @@
-using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HelpdeskIT.Api.Data;
-using HelpdeskIT.Api.DTOs.Assets;
 using HelpdeskIT.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,8 +24,9 @@ public class AssetHistoryService {
 
     var history = await _context.AssetHistories
       .Where(h =>
-        (h.EntityType == EntityType.COMPUTER && h.EntityId == computerId) ||
-        h.EntityType == EntityType.PERIPHERAL)
+        ((h.EntityType == EntityType.COMPUTER && h.EntityId == computerId) ||
+         h.EntityType == EntityType.PERIPHERAL) &&
+        h.Action != "BASELINE_IMPORTED")
       .Include(h => h.ChangedBy)
       .OrderByDescending(h => h.ChangedAt)
       .ToListAsync();
@@ -81,28 +80,24 @@ public class AssetHistoryService {
     return entries.Count;
   }
 
-  public async Task LogActionAsync<TEntity>(TEntity entity, EntityType type, string action, string changedById)
+  public async Task LogActionAsync<TEntity>(TEntity entity, EntityType type, string action, string changedById, JsonDocument? previousSnapshot = null)
     where TEntity : class {
-    var options = new JsonSerializerOptions {
-      ReferenceHandler = ReferenceHandler.IgnoreCycles,
-      WriteIndented = false
-    };
 
-    var snapshotJson = JsonSerializer.Serialize(entity, options);
-    var snapshotDoc = JsonDocument.Parse(snapshotJson);
+    var snapshotDoc = CreateSnapshot(entity);
 
     // Get the Id property value via reflection for simplicity
     var idProperty = entity.GetType().GetProperty("Id");
     var entityId = idProperty?.GetValue(entity)?.ToString() ?? string.Empty;
 
-    var previousSnapshot = await GetPreviousSnapshotAsync(entityId, type);
+    // Use passed previousSnapshot if provided, else fall back to DB lookup
+    var finalPreviousSnapshot = previousSnapshot ?? await GetPreviousSnapshotAsync(entityId, type);
 
     var history = new AssetHistory {
       EntityId = entityId,
       EntityType = type,
       Action = action,
       Snapshot = snapshotDoc,
-      Diff = ComputeDiff(previousSnapshot, snapshotDoc),
+      Diff = ComputeDiff(finalPreviousSnapshot, snapshotDoc),
       ChangedById = changedById,
       ChangedAt = DateTime.UtcNow
     };
@@ -111,19 +106,63 @@ public class AssetHistoryService {
     await _context.SaveChangesAsync();
   }
 
+  public JsonDocument CreateSnapshot<TEntity>(TEntity entity) where TEntity : class {
+    var options = new JsonSerializerOptions {
+      ReferenceHandler = ReferenceHandler.IgnoreCycles,
+      WriteIndented = false
+    };
+    options.Converters.Add(new JsonStringEnumConverter());
+
+    var snapshotJson = JsonSerializer.Serialize(entity, options);
+    return StripNavigationProperties(JsonDocument.Parse(snapshotJson));
+  }
+
+  // Known EF navigation property names to always exclude from snapshots.
+  // These are relation objects/collections — the FK scalar (e.g. ComputerId) is kept instead.
+  private static readonly HashSet<string> _navPropertyNames = new(StringComparer.OrdinalIgnoreCase) {
+    "Room", "Computer", "Owner", "Building", "Tickets", "Peripherals",
+    "ChangedBy", "ReportedBy", "AssignedTo", "NetworkDevices", "Computers", "Rooms",
+  };
+
+  // System timestamp fields that change on every mutation — excluded from diffs to reduce noise.
+  private static readonly HashSet<string> _diffExcludedFields = new(StringComparer.OrdinalIgnoreCase) {
+    "UpdatedAt", "CreatedAt",
+  };
+
+  private static JsonDocument StripNavigationProperties(JsonDocument source) {
+    if (source.RootElement.ValueKind != JsonValueKind.Object)
+      return source;
+
+    var scalars = source.RootElement.EnumerateObject()
+      .Where(p =>
+        !_navPropertyNames.Contains(p.Name) &&
+        p.Value.ValueKind is not JsonValueKind.Object and not JsonValueKind.Array)
+      .ToDictionary(p => p.Name, p => p.Value);
+
+    return JsonDocument.Parse(JsonSerializer.Serialize(scalars));
+  }
+
   private async Task<JsonDocument?> GetPreviousSnapshotAsync(string entityId, EntityType type) {
     var previous = await _context.AssetHistories
       .Where(h => h.EntityId == entityId && h.EntityType == type)
       .OrderByDescending(h => h.ChangedAt)
+      .ThenByDescending(h => h.Id)
       .FirstOrDefaultAsync();
     return previous?.Snapshot;
   }
 
   private static JsonDocument? ComputeDiff(JsonDocument? previous, JsonDocument current) {
-    if (previous == null ||
-        previous.RootElement.ValueKind != JsonValueKind.Object ||
-        current.RootElement.ValueKind != JsonValueKind.Object)
+    if (current.RootElement.ValueKind != JsonValueKind.Object)
       return null;
+
+    // No previous snapshot (entity predates logging) — treat all fields as newly recorded.
+    if (previous == null || previous.RootElement.ValueKind != JsonValueKind.Object) {
+      var initial = current.RootElement.EnumerateObject()
+        .ToDictionary(
+          p => p.Name,
+          p => (object)new { old = (JsonElement?)null, @new = p.Value });
+      return JsonDocument.Parse(JsonSerializer.Serialize(initial));
+    }
 
     var previousProps = previous.RootElement.EnumerateObject()
       .ToDictionary(p => p.Name, p => p.Value);
@@ -131,6 +170,9 @@ public class AssetHistoryService {
     var changes = new Dictionary<string, object>();
 
     foreach (var prop in current.RootElement.EnumerateObject()) {
+      // Skip system metadata fields that always change and add no signal to the diff
+      if (_diffExcludedFields.Contains(prop.Name)) continue;
+
       var hasPrevious = previousProps.TryGetValue(prop.Name, out var previousValue);
       if (!hasPrevious || previousValue.GetRawText() != prop.Value.GetRawText()) {
         changes[prop.Name] = new {
