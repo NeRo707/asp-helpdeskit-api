@@ -33,68 +33,6 @@ public class NetworkDevicesController : ControllerBase {
     return Ok(device);
   }
 
-  [HttpGet("/api/buildings/{buildingId}/rooms/{roomId}/netdevices")]
-  public async Task<IActionResult> GetRoomNetworkDevices(string buildingId, string roomId) {
-    if (!await RoomBelongsToBuildingAsync(buildingId, roomId))
-      return NotFound();
-
-    var devices = await _context.NetworkDevices
-      .Where(device => device.RoomId == roomId)
-      .OrderByDescending(device => device.CreatedAt)
-      .ToListAsync();
-    return Ok(devices);
-  }
-
-  [HttpGet("/api/buildings/{buildingId}/rooms/{roomId}/netdevices/{id}")]
-  public async Task<IActionResult> GetRoomNetworkDevice(string buildingId, string roomId, string id) {
-    if (!await RoomBelongsToBuildingAsync(buildingId, roomId))
-      return NotFound();
-
-    var device = await FindRoomNetworkDeviceAsync(roomId, id);
-    return device == null ? NotFound() : Ok(device);
-  }
-
-  [HttpPost("/api/buildings/{buildingId}/rooms/{roomId}/netdevices")]
-  [Authorize(Roles = "ADMIN,TECHNICIAN")]
-  public async Task<IActionResult> CreateRoomNetworkDevice(
-    string buildingId,
-    string roomId,
-    [FromBody] CreateNetworkDeviceDto dto) {
-    if (!await RoomBelongsToBuildingAsync(buildingId, roomId))
-      return NotFound();
-
-    dto.RoomId = roomId;
-    var device = await _assetService.CreateNetworkDeviceAsync(dto);
-    return CreatedAtAction(nameof(GetRoomNetworkDevice), new { buildingId, roomId, id = device.Id }, device);
-  }
-
-  [HttpPatch("/api/buildings/{buildingId}/rooms/{roomId}/netdevices/{id}")]
-  [Authorize(Roles = "ADMIN,TECHNICIAN")]
-  public async Task<IActionResult> UpdateRoomNetworkDevice(
-    string buildingId,
-    string roomId,
-    string id,
-    [FromBody] UpdateNetworkDeviceDto dto) {
-    if (!await RoomBelongsToBuildingAsync(buildingId, roomId) ||
-        await FindRoomNetworkDeviceAsync(roomId, id) == null)
-      return NotFound();
-
-    // This scoped endpoint must not allow moving a device to another room.
-    dto.RoomId = null;
-    var device = await _assetService.UpdateNetworkDeviceAsync(id, dto);
-    return device == null ? NotFound() : Ok(device);
-  }
-
-  [HttpDelete("/api/buildings/{buildingId}/rooms/{roomId}/netdevices/{id}")]
-  [Authorize(Roles = "ADMIN")]
-  public async Task<IActionResult> DeleteRoomNetworkDevice(string buildingId, string roomId, string id) {
-    if (!await RoomBelongsToBuildingAsync(buildingId, roomId) ||
-        await FindRoomNetworkDeviceAsync(roomId, id) == null)
-      return NotFound();
-
-    await _assetService.DeleteNetworkDeviceAsync(id);
-    return NoContent();
-  }
 
   [HttpPost]
   [Authorize(Roles = "ADMIN,TECHNICIAN")]
@@ -121,9 +59,6 @@ public class NetworkDevicesController : ControllerBase {
     return NoContent();
   }
 
-  private Task<bool> RoomBelongsToBuildingAsync(string buildingId, string roomId) {
-    return _context.Rooms.AnyAsync(room => room.Id == roomId && room.BuildingId == buildingId);
-  }
 
   private Task<NetworkDevice?> FindRoomNetworkDeviceAsync(string roomId, string id) {
     return _context.NetworkDevices.FirstOrDefaultAsync(device => device.Id == id && device.RoomId == roomId);
