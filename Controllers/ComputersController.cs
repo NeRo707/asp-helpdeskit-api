@@ -181,7 +181,8 @@ public class ComputersController : ControllerBase {
     User.FindFirstValue(JwtRegisteredClaimNames.Sub);
 
   private async Task<Peripheral?> FindComputerPeripheralAsync(string computerId, string peripheralId) {
-    return await _assetService.GetPeripheralByIdAsync(peripheralId);
+    var peripheral = await _assetService.GetPeripheralByIdAsync(peripheralId);
+    return peripheral?.ComputerId == computerId ? peripheral : null;
   }
 
   private async Task LogAssetHistoryAsync<TEntity>(TEntity entity, EntityType entityType, string action, System.Text.Json.JsonDocument? oldSnapshot = null)
