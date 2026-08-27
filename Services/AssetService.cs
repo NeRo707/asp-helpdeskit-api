@@ -229,4 +229,16 @@ public class AssetService : IAssetService {
     await _context.SaveChangesAsync();
     return true;
   }
+
+  public Task<bool> ComputerExistsAsync(string computerId) {
+    return _context.Computers.AnyAsync(c => c.Id == computerId);
+  }
+
+  public Task<IEnumerable<Peripheral>> GetPeripheralsByComputerIdAsync(string computerId) {
+    return _context.Peripherals
+      .Where(p => p.ComputerId == computerId)
+      .Include(p => p.Room)
+      .ToListAsync()
+      .ContinueWith(t => (IEnumerable<Peripheral>)t.Result);
+  }
 }

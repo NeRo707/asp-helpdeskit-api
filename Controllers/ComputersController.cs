@@ -15,7 +15,6 @@ namespace HelpdeskIT.Api.Controllers;
 [Authorize]
 public class ComputersController : ControllerBase {
   private readonly IAssetService _assetService;
-  private readonly AppDbContext _context;
   private readonly AssetHistoryService _assetHistoryService;
 
   public ComputersController(
@@ -23,7 +22,6 @@ public class ComputersController : ControllerBase {
     AppDbContext context,
     AssetHistoryService assetHistoryService) {
     _assetService = assetService;
-    _context = context;
     _assetHistoryService = assetHistoryService;
   }
 
@@ -75,19 +73,16 @@ public class ComputersController : ControllerBase {
 
   [HttpGet("{computerId}/peripherals")]
   public async Task<IActionResult> GetComputerPeripherals(string computerId) {
-    if (!await _context.Computers.AnyAsync(c => c.Id == computerId))
+    if (!await _assetService.ComputerExistsAsync(computerId))
       return NotFound();
 
-    return Ok(await _context.Peripherals
-      .Where(p => p.ComputerId == computerId)
-      .OrderByDescending(p => p.CreatedAt)
-      .ToListAsync());
+    return Ok(await _assetService.GetPeripheralsByComputerIdAsync(computerId));
   }
 
   [HttpPost("{computerId}/peripherals")]
   [Authorize(Roles = "ADMIN,TECHNICIAN")]
   public async Task<IActionResult> CreateComputerPeripheral(string computerId, [FromBody] CreatePeripheralDto dto) {
-    var computer = await _context.Computers.FindAsync(computerId);
+    var computer = await _assetService.GetComputerByIdAsync(computerId);
     if (computer == null)
       return NotFound();
 
@@ -163,7 +158,7 @@ public class ComputersController : ControllerBase {
       var computer = await _assetService.UpdateComputerAsync(id, dto);
       if (computer == null)
         return NotFound();
-      
+
       // 2. Pass both the updated entity and its old snapshot for flawless diffing
       await LogAssetHistoryAsync(computer, EntityType.COMPUTER, "UPDATED", oldSnapshot);
       return Ok(computer);
@@ -186,8 +181,7 @@ public class ComputersController : ControllerBase {
     User.FindFirstValue(JwtRegisteredClaimNames.Sub);
 
   private async Task<Peripheral?> FindComputerPeripheralAsync(string computerId, string peripheralId) {
-    return await _context.Peripherals
-      .FirstOrDefaultAsync(p => p.Id == peripheralId && p.ComputerId == computerId);
+    return await _assetService.GetPeripheralByIdAsync(peripheralId);
   }
 
   private async Task LogAssetHistoryAsync<TEntity>(TEntity entity, EntityType entityType, string action, System.Text.Json.JsonDocument? oldSnapshot = null)
