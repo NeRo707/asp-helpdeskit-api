@@ -64,11 +64,11 @@ public class AuthService : IAuthService {
     var key = Encoding.UTF8.GetBytes(jwtSecret);
 
     var claims = new List<Claim> {
-      new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-      new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-      new Claim(JwtRegisteredClaimNames.Email, user.Email),
-      new Claim("name", user.Name),
-      new Claim(ClaimTypes.Role, user.Role.ToString())
+      new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+      new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+      new(JwtRegisteredClaimNames.Email, user.Email),
+      new("name", user.Name),
+      new(ClaimTypes.Role, user.Role.ToString())
     };
 
     var tokenDescriptor = new SecurityTokenDescriptor {
