@@ -62,6 +62,24 @@ public class TicketsController : ControllerBase {
     return Ok(ticket);
   }
 
+  [HttpPut("status")]
+  [Authorize(Roles = "ADMIN,TECHNICIAN")]
+  public async Task<IActionResult> UpdateTicketStatus([FromBody] UpdateStatusDTO dto) {
+    var ticket = await _ticketService.UpdateTicketStatusAsync(dto.TicketId, dto.Status);
+    if (ticket == null)
+      return NotFound();
+    return Ok(ticket);
+  }
+
+  [HttpPut("assign")]
+  [Authorize(Roles = "ADMIN,TECHNICIAN")]
+  public async Task<IActionResult> AssignTicket([FromBody] AssignTicketDTO dto) {
+    var ticket = await _ticketService.AssignTicketAsync(dto.TicketId, dto.AssignedToId);
+    if (ticket == null)
+      return NotFound();
+    return Ok(ticket);
+  }
+
   [HttpPost("{id}/comments")]
   public async Task<IActionResult> AddComment(string id, [FromBody] CreateTicketCommentDto dto) {
     var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)

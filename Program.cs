@@ -127,25 +127,13 @@ if (app.Environment.IsDevelopment()) {
 
 app.UseHttpsRedirection();
 
-app.Use(async (context, next) => {
+app.Use(async (context, next) =>
+{
   var stopwatch = Stopwatch.StartNew();
-  var request = context.Request;
-
-  app.Logger.LogInformation(
-    "Request started: {Method} {Path}{QueryString}",
-    request.Method,
-    request.Path,
-    request.QueryString);
-
   await next();
-
   stopwatch.Stop();
-  app.Logger.LogInformation(
-    "Request finished: {Method} {Path} responded {StatusCode} in {ElapsedMs}ms",
-    request.Method,
-    request.Path,
-    context.Response.StatusCode,
-    stopwatch.ElapsedMilliseconds);
+
+  Console.WriteLine($"[{context.Request.Method}] {context.Request.Path} -> {context.Response.StatusCode} ({stopwatch.ElapsedMilliseconds}ms) {DateTime.Now}");
 });
 
 app.UseCors("FrontendCors");
