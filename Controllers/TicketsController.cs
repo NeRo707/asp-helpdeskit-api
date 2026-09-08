@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
 using HelpdeskIT.Api.Interfaces;
+using HelpdeskIT.Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,8 +18,13 @@ public class TicketsController : ControllerBase {
   }
 
   [HttpGet]
-  public async Task<IActionResult> GetTickets() {
-    var tickets = await _ticketService.GetTicketsAsync();
+  public async Task<IActionResult> GetTickets(
+    [FromQuery] TicketStatus? status,
+    [FromQuery] TicketPriority? priority,
+    [FromQuery] string? q,
+    [FromQuery] string? sort,
+    [FromQuery] string? dir) {
+    var tickets = await _ticketService.GetTicketsAsync(status, priority, q, sort, dir);
     return Ok(tickets);
   }
 
@@ -57,6 +63,24 @@ public class TicketsController : ControllerBase {
   [Authorize(Roles = "ADMIN,TECHNICIAN")]
   public async Task<IActionResult> UpdateTicket(string id, [FromBody] UpdateTicketDto dto) {
     var ticket = await _ticketService.UpdateTicketAsync(id, dto);
+    if (ticket == null)
+      return NotFound();
+    return Ok(ticket);
+  }
+
+  [HttpPut("status")]
+  [Authorize(Roles = "ADMIN,TECHNICIAN")]
+  public async Task<IActionResult> UpdateTicketStatus([FromBody] UpdateStatusDTO dto) {
+    var ticket = await _ticketService.UpdateTicketStatusAsync(dto.TicketId, dto.Status);
+    if (ticket == null)
+      return NotFound();
+    return Ok(ticket);
+  }
+
+  [HttpPut("assign")]
+  [Authorize(Roles = "ADMIN,TECHNICIAN")]
+  public async Task<IActionResult> AssignTicket([FromBody] AssignTicketDTO dto) {
+    var ticket = await _ticketService.AssignTicketAsync(dto.TicketId, dto.AssignedToId);
     if (ticket == null)
       return NotFound();
     return Ok(ticket);
