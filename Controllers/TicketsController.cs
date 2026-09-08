@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
 using HelpdeskIT.Api.Interfaces;
+using HelpdeskIT.Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,8 +18,13 @@ public class TicketsController : ControllerBase {
   }
 
   [HttpGet]
-  public async Task<IActionResult> GetTickets() {
-    var tickets = await _ticketService.GetTicketsAsync();
+  public async Task<IActionResult> GetTickets(
+    [FromQuery] TicketStatus? status,
+    [FromQuery] TicketPriority? priority,
+    [FromQuery] string? q,
+    [FromQuery] string? sort,
+    [FromQuery] string? dir) {
+    var tickets = await _ticketService.GetTicketsAsync(status, priority, q, sort, dir);
     return Ok(tickets);
   }
 

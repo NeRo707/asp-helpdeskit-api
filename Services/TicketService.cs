@@ -12,13 +12,36 @@ public class TicketService : ITicketService {
     _context = context;
   }
 
-  public async Task<IEnumerable<Ticket>> GetTicketsAsync() {
-    return await _context.Tickets
+  public async Task<IEnumerable<Ticket>> GetTicketsAsync(TicketStatus? status, TicketPriority? priority, string? q,
+    string? sort, string? dir) {
+    var query = _context.Tickets
       .Include(t => t.ReportedBy)
       .Include(t => t.AssignedTo)
       .Include(t => t.Computer)
-      .OrderByDescending(t => t.CreatedAt)
-      .ToListAsync();
+      .AsQueryable();
+
+    if (status.HasValue) {
+      query = query.Where(t => t.Status == status.Value);
+    }
+
+    if (priority.HasValue) {
+      query = query.Where(t => t.Priority == priority.Value);
+    }
+
+    if (!string.IsNullOrEmpty(q)) {
+      query = query.Where(t => t.Title.Contains(q) || t.Description.Contains(q));
+    }
+
+    var ascending = dir == "asc";
+
+    query = sort switch {
+      "createdAt" => ascending ? query.OrderBy(t => t.CreatedAt) : query.OrderByDescending(t => t.CreatedAt),
+      "priority" => ascending ? query.OrderBy(t => t.Priority) : query.OrderByDescending(t => t.Priority),
+      "status" => ascending ? query.OrderBy(t => t.Status) : query.OrderByDescending(t => t.Status),
+      _ => query.OrderByDescending(t => t.CreatedAt) // default, also covers unknown sort values
+    };
+
+    return await query.ToListAsync();
   }
 
   public async Task<Ticket?> GetTicketByIdAsync(string ticketId) {

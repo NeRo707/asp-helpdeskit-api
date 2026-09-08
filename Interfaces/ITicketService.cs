@@ -3,7 +3,7 @@ using HelpdeskIT.Api.Models;
 namespace HelpdeskIT.Api.Interfaces;
 
 public interface ITicketService {
-  Task<IEnumerable<Ticket>> GetTicketsAsync();
+  Task<IEnumerable<Ticket>> GetTicketsAsync(TicketStatus? status, TicketPriority? priority, string? q, string? sort, string? dir);
   Task<Ticket?> GetTicketByIdAsync(string ticketId);
   Task<Ticket> CreateTicketAsync(string reporterId, CreateTicketDto dto);
   Task<Ticket?> UpdateTicketAsync(string ticketId, UpdateTicketDto dto);
