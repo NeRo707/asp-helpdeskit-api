@@ -59,7 +59,8 @@ public class AuthService : IAuthService {
   }
 
   private string GenerateJwtToken(User user) {
-    var jwtSecret = _configuration["JwtSettings:Secret"] ?? "super_secret_jwt_key_that_is_at_least_32_bytes_long";
+    var jwtSecret = _configuration["JwtSettings:Secret"]
+      ?? throw new InvalidOperationException("JwtSettings:Secret is not configured.");
     var tokenHandler = new JwtSecurityTokenHandler();
     var key = Encoding.UTF8.GetBytes(jwtSecret);
 
