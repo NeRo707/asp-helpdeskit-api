@@ -22,9 +22,22 @@ public class TicketsController : ControllerBase {
     [FromQuery] TicketStatus? status,
     [FromQuery] TicketPriority? priority,
     [FromQuery] string? q,
+    [FromQuery] string? by,
     [FromQuery] string? sort,
     [FromQuery] string? dir) {
-    var tickets = await _ticketService.GetTicketsAsync(status, priority, q, sort, dir);
+    var currentUserId = GetCurrentUserId();
+    if (currentUserId == null)
+      return Unauthorized();
+
+    var tickets = await _ticketService.GetTicketsAsync(
+      status,
+      priority,
+      q,
+      by,
+      sort,
+      dir,
+      currentUserId,
+      CanViewAllTickets());
     return Ok(tickets);
   }
 
@@ -42,7 +55,14 @@ public class TicketsController : ControllerBase {
 
   [HttpGet("{id}")]
   public async Task<IActionResult> GetTicket(string id) {
-    var ticket = await _ticketService.GetTicketByIdAsync(id);
+    var currentUserId = GetCurrentUserId();
+    if (currentUserId == null)
+      return Unauthorized();
+
+    var ticket = await _ticketService.GetTicketByIdAsync(
+      id,
+      currentUserId,
+      CanViewAllTickets());
     if (ticket == null)
       return NotFound();
     return Ok(ticket);
@@ -93,10 +113,21 @@ public class TicketsController : ControllerBase {
     if (string.IsNullOrEmpty(currentUserId))
       return Unauthorized();
 
-    var comment = await _ticketService.AddCommentAsync(id, currentUserId, dto);
+    var comment = await _ticketService.AddCommentAsync(
+      id,
+      currentUserId,
+      dto,
+      CanViewAllTickets());
     if (comment == null)
       return NotFound();
 
     return Ok(comment);
   }
+
+  private bool CanViewAllTickets() =>
+    User.IsInRole("ADMIN") || User.IsInRole("TECHNICIAN");
+
+  private string? GetCurrentUserId() =>
+    User.FindFirstValue(ClaimTypes.NameIdentifier) ??
+    User.FindFirstValue(JwtRegisteredClaimNames.Sub);
 }

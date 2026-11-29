@@ -12,13 +12,25 @@ public class TicketService : ITicketService {
     _context = context;
   }
 
-  public async Task<IEnumerable<Ticket>> GetTicketsAsync(TicketStatus? status, TicketPriority? priority, string? q,
-    string? sort, string? dir) {
-    var query = _context.Tickets
+  public async Task<IEnumerable<Ticket>> GetTicketsAsync(
+    TicketStatus? status,
+    TicketPriority? priority,
+    string? q,
+    string? by,
+    string? sort,
+    string? dir,
+    string currentUserId,
+    bool canViewAll) {
+    IQueryable<Ticket> query = _context.Tickets
       .Include(t => t.ReportedBy)
       .Include(t => t.AssignedTo)
       .Include(t => t.Computer)
       .AsQueryable();
+
+    if (!canViewAll) {
+      query = query.Where(t =>
+        t.ReportedById == currentUserId || t.AssignedToId == currentUserId);
+    }
 
     if (status.HasValue) {
       query = query.Where(t => t.Status == status.Value);
@@ -29,7 +41,11 @@ public class TicketService : ITicketService {
     }
 
     if (!string.IsNullOrEmpty(q)) {
-      query = query.Where(t => t.Title.Contains(q) || t.Description.Contains(q));
+      query = by switch {
+        "reporter" => query.Where(t => t.ReportedBy != null && t.ReportedBy.Name.Contains(q)),
+        "assigned" => query.Where(t => t.AssignedTo != null && t.AssignedTo.Name.Contains(q)),
+        _ => query.Where(t => t.Title.Contains(q) || t.Description.Contains(q)) // "title" or default
+      };
     }
 
     var ascending = dir == "asc";
@@ -44,14 +60,23 @@ public class TicketService : ITicketService {
     return await query.ToListAsync();
   }
 
-  public async Task<Ticket?> GetTicketByIdAsync(string ticketId) {
-    return await _context.Tickets
+  public async Task<Ticket?> GetTicketByIdAsync(
+    string ticketId,
+    string currentUserId,
+    bool canViewAll) {
+    IQueryable<Ticket> query = _context.Tickets
       .Include(t => t.ReportedBy)
       .Include(t => t.AssignedTo)
       .Include(t => t.Computer)
       .Include(t => t.Comments)
-      .ThenInclude(c => c.Author)
-      .FirstOrDefaultAsync(t => t.Id == ticketId);
+      .ThenInclude(c => c.Author);
+
+    if (!canViewAll) {
+      query = query.Where(t =>
+        t.ReportedById == currentUserId || t.AssignedToId == currentUserId);
+    }
+
+    return await query.FirstOrDefaultAsync(t => t.Id == ticketId);
   }
 
   public async Task<Ticket> CreateTicketAsync(string reporterId, CreateTicketDto dto) {
@@ -106,8 +131,18 @@ public class TicketService : ITicketService {
     return UpdateTicketAsync(ticketId, new UpdateTicketDto { Status = status });
   }
 
-  public async Task<TicketComment?> AddCommentAsync(string ticketId, string authorId, CreateTicketCommentDto dto) {
-    var ticket = await _context.Tickets.FindAsync(ticketId);
+  public async Task<TicketComment?> AddCommentAsync(
+    string ticketId,
+    string authorId,
+    CreateTicketCommentDto dto,
+    bool canViewAll) {
+    IQueryable<Ticket> ticketQuery = _context.Tickets;
+    if (!canViewAll) {
+      ticketQuery = ticketQuery.Where(t =>
+        t.ReportedById == authorId || t.AssignedToId == authorId);
+    }
+
+    var ticket = await ticketQuery.FirstOrDefaultAsync(t => t.Id == ticketId);
     if (ticket == null)
       return null;
 
@@ -122,14 +157,17 @@ public class TicketService : ITicketService {
     return comment;
   }
 
-  public Task<IEnumerable<Ticket>?> GetTicketsByUserIdAsync(string currentUserId) {
-    return _context.Tickets
+  public Task<IEnumerable<Ticket>> GetTicketsByUserIdAsync(string currentUserId) {
+    return GetTicketsByUserIdInternalAsync(currentUserId);
+  }
+
+  private async Task<IEnumerable<Ticket>> GetTicketsByUserIdInternalAsync(string currentUserId) {
+    return await _context.Tickets
       .Where(t => t.ReportedById == currentUserId)
       .Include(t => t.ReportedBy)
       .Include(t => t.AssignedTo)
       .Include(t => t.Computer)
       .OrderByDescending(t => t.CreatedAt)
-      .ToListAsync()
-      .ContinueWith(task => (IEnumerable<Ticket>?)task.Result);
+      .ToListAsync();
   }
 }
