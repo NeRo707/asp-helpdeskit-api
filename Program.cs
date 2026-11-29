@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using HelpdeskIT.Api.Data;
 using HelpdeskIT.Api.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -14,7 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers()
   .AddJsonOptions(options => {
     options.JsonSerializerOptions.ReferenceHandler =
-      System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
+      ReferenceHandler.IgnoreCycles;
     options.JsonSerializerOptions.PropertyNamingPolicy =
       System.Text.Json.JsonNamingPolicy.CamelCase;
     options.JsonSerializerOptions.Converters.Add(
@@ -80,6 +81,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         if (string.IsNullOrEmpty(context.Token)) {
           context.Token = context.Request.Cookies["accessToken"];
         }
+
         return Task.CompletedTask;
       }
     };
@@ -127,13 +129,20 @@ if (app.Environment.IsDevelopment()) {
 
 app.UseHttpsRedirection();
 
-app.Use(async (context, next) =>
-{
+app.Use(async (context, next) => {
   var stopwatch = Stopwatch.StartNew();
   await next();
   stopwatch.Stop();
 
-  Console.WriteLine($"[{context.Request.Method}] {context.Request.Path} -> {context.Response.StatusCode} ({stopwatch.ElapsedMilliseconds}ms) {DateTime.Now}");
+  var logger = context.RequestServices
+    .GetRequiredService<ILoggerFactory>()
+    .CreateLogger("RequestLogging");
+  logger.LogInformation(
+    "HTTP {Method} {Path} returned {StatusCode} in {ElapsedMs} ms",
+    context.Request.Method,
+    context.Request.Path,
+    context.Response.StatusCode,
+    stopwatch.ElapsedMilliseconds);
 });
 
 app.UseCors("FrontendCors");

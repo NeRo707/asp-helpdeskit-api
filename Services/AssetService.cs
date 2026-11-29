@@ -234,11 +234,10 @@ public class AssetService : IAssetService {
     return _context.Computers.AnyAsync(c => c.Id == computerId);
   }
 
-  public Task<IEnumerable<Peripheral>> GetPeripheralsByComputerIdAsync(string computerId) {
-    return _context.Peripherals
+  public async Task<IEnumerable<Peripheral>> GetPeripheralsByComputerIdAsync(string computerId) {
+    return await _context.Peripherals
       .Where(p => p.ComputerId == computerId)
       .Include(p => p.Room)
-      .ToListAsync()
-      .ContinueWith(t => (IEnumerable<Peripheral>)t.Result);
+      .ToListAsync();
   }
 }
