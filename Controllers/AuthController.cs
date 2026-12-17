@@ -47,7 +47,7 @@ public class AuthController : ControllerBase {
     return Ok();
   }
 
-  [HttpGet("me")]
+  [HttpGet("current-user")]
   [Authorize]
   public async Task<IActionResult> Me() {
     var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
