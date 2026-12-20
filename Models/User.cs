@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 
 namespace HelpdeskIT.Api.Models;
 
@@ -21,6 +22,7 @@ public class User {
 
   [Required]
   [Column("passwordHash")]
+  [JsonIgnore]
   public string PasswordHash { get; set; } = string.Empty;
 
   [Column("role")]

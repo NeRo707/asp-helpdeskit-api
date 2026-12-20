@@ -59,16 +59,17 @@ public class AuthService : IAuthService {
   }
 
   private string GenerateJwtToken(User user) {
-    var jwtSecret = _configuration["JwtSettings:Secret"] ?? "super_secret_jwt_key_that_is_at_least_32_bytes_long";
+    var jwtSecret = _configuration["JwtSettings:Secret"]
+      ?? throw new InvalidOperationException("JwtSettings:Secret is not configured.");
     var tokenHandler = new JwtSecurityTokenHandler();
     var key = Encoding.UTF8.GetBytes(jwtSecret);
 
     var claims = new List<Claim> {
-      new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-      new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-      new Claim(JwtRegisteredClaimNames.Email, user.Email),
-      new Claim("name", user.Name),
-      new Claim(ClaimTypes.Role, user.Role.ToString())
+      new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+      new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+      new(JwtRegisteredClaimNames.Email, user.Email),
+      new("name", user.Name),
+      new(ClaimTypes.Role, user.Role.ToString())
     };
 
     var tokenDescriptor = new SecurityTokenDescriptor {

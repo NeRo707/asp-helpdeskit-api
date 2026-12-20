@@ -21,4 +21,6 @@ public interface IAssetService {
   Task<NetworkDevice> CreateNetworkDeviceAsync(CreateNetworkDeviceDto dto);
   Task<NetworkDevice?> UpdateNetworkDeviceAsync(string id, UpdateNetworkDeviceDto dto);
   Task<bool> DeleteNetworkDeviceAsync(string id);
+  Task<bool> ComputerExistsAsync(string computerId);
+  Task<IEnumerable<Peripheral>> GetPeripheralsByComputerIdAsync(string computerId);
 }
